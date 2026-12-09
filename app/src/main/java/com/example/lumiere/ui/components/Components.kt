@@ -542,8 +542,9 @@ fun InputDock(
     onSend: () -> Unit = {},
     isListening: Boolean = false,
     onToggleListen: () -> Unit = {},
-    onAttach: () -> Unit = {},
-    modifier: Modifier = Modifier
+    onAttach: (() -> Unit)? = {},
+    modifier: Modifier = Modifier,
+    isSending: Boolean = false
 ) {
     val micBrush = if (isListening) {
         Brush.linearGradient(listOf(SunrisePeach, SecondaryContainer))
@@ -570,17 +571,15 @@ fun InputDock(
                 .padding(start = 10.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Attachment Icon
-            IconButton(
-                onClick = onAttach,
-                modifier = Modifier.size(38.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Attach Media",
-                    tint = OnSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
+            if (onAttach != null) {
+                IconButton(onClick = onAttach, modifier = Modifier.size(38.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Attach Media",
+                        tint = OnSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
 
             // Text Input Field
@@ -592,13 +591,18 @@ fun InputDock(
             ) {
                 if (value.isEmpty()) {
                     Text(
-                        text = if (isListening) "Lumière is listening intently..." else "Talk to Lumière...",
+                        text = when {
+                            isSending -> "Lumière is replying…"
+                            isListening -> "Lumière is listening intently..."
+                            else -> "Talk to Lumière..."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (isListening) SunrisePeach else MutedTypography
                     )
                 }
                 BasicTextField(
                     value = value,
+                    enabled = !isSending,
                     onValueChange = onValueChange,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = DeepSlate),
                     singleLine = true,
@@ -610,7 +614,13 @@ fun InputDock(
             }
 
             // Right action: Send button if text present, or Mic Button
-            if (value.isNotBlank()) {
+            if (isSending) {
+                CircularProgressIndicator(
+                    modifier = Modifier.padding(10.dp).size(24.dp),
+                    color = PrimaryContainer,
+                    strokeWidth = 2.dp
+                )
+            } else if (value.isNotBlank()) {
                 Box(
                     modifier = Modifier
                         .size(44.dp)

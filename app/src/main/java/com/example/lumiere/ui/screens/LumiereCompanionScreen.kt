@@ -1,99 +1,40 @@
 package com.example.lumiere.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.lumiere.chat.ChatViewModel
 import com.example.lumiere.ui.components.*
 import com.example.lumiere.ui.theme.*
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-
-data class ShowcaseMessage(
-    val id: String,
-    val sender: MessageSender,
-    val text: String,
-    val timestamp: String
-)
-
-enum class MessageSender {
-    USER,
-    LUMIERE
-}
 
 @Composable
 fun LumiereCompanionScreen(
     onOpenMenu: () -> Unit = {},
-    onNavigateSettings: (() -> Unit)? = null
+    onNavigateSettings: (() -> Unit)? = null,
+    chat: ChatViewModel = viewModel()
 ) {
     val handleOpenMenu = onNavigateSettings ?: onOpenMenu
-    val coroutineScope = rememberCoroutineScope()
-    var inputText by remember { mutableStateOf("") }
     var isListening by remember { mutableStateOf(false) }
-    var selectedMood by remember { mutableStateOf("Calm") }
-
-    val messages = remember {
-        mutableStateListOf(
-            ShowcaseMessage(
-                id = "1",
-                sender = MessageSender.LUMIERE,
-                text = "Welcome to your sanctuary. I am here with you. How does your heart feel today?",
-                timestamp = "Lumière · 9:41 AM"
-            )
-        )
-    }
-
+    val selectedMood = chat.mood
+    val pending = chat.pending
     val listState = rememberLazyListState()
-
-    fun sendEmpathicMessage(text: String) {
-        if (text.isBlank()) return
-        val userMsg = ShowcaseMessage(
-            id = System.currentTimeMillis().toString(),
-            sender = MessageSender.USER,
-            text = text.trim(),
-            timestamp = "Just now"
-        )
-        messages.add(userMsg)
-        inputText = ""
-
-        coroutineScope.launch {
-            listState.animateScrollToItem(messages.size - 1)
-            // Empathic response delay
-            delay(1000)
-            val replyText = when (selectedMood) {
-                "Calm" -> "Breathe deeply. Notice the stillness beneath the movement of thoughts. You are safe here."
-                "Ideas" -> "Every thought is a luminous spark. Let's unfold this gently without rushing to certainty."
-                "Languages" -> "Words carry emotion and history. How would you like to explore expressing this?"
-                "Reflect" -> "Looking backward with kindness gives clarity for moving forward. What stands out most?"
-                else -> "I hear you deeply. What does this bring up for you right now?"
-            }
-            messages.add(
-                ShowcaseMessage(
-                    id = (System.currentTimeMillis() + 1).toString(),
-                    sender = MessageSender.LUMIERE,
-                    text = replyText,
-                    timestamp = "Lumière · Just now"
-                )
-            )
-            listState.animateScrollToItem(messages.size - 1)
-        }
+    val history = chat.history
+    LaunchedEffect(history.size, pending) {
+        // The first two list items are the orb and the welcome message.
+        val lastMessage = 1 + history.size * 2 + if (pending != null) 1 else 0
+        if (lastMessage > 1) listState.animateScrollToItem(lastMessage)
     }
 
     Scaffold(
@@ -162,6 +103,8 @@ fun LumiereCompanionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -208,19 +151,15 @@ fun LumiereCompanionScreen(
                     }
                 }
 
-                // Messages stream
-                items(messages, key = { it.id }) { msg ->
-                    if (msg.sender == MessageSender.USER) {
-                        UserBubble(
-                            message = msg.text,
-                            timestamp = msg.timestamp
-                        )
-                    } else {
-                        LumiereBubble(
-                            message = msg.text,
-                            timestamp = msg.timestamp
-                        )
-                    }
+                item {
+                    LumiereBubble("Welcome to your sanctuary. I am here with you. How does your heart feel today?")
+                }
+                items(history.size * 2) { index ->
+                    val turn = history[index / 2]
+                    if (index % 2 == 0) UserBubble(turn.question) else LumiereBubble(turn.answer)
+                }
+                if (pending != null) {
+                    item { UserBubble(pending) }
                 }
             }
 
@@ -240,26 +179,30 @@ fun LumiereCompanionScreen(
                         LumiereChip(
                             text = mood,
                             isSelected = selectedMood == mood,
-                            onClick = {
-                                selectedMood = mood
-                                if (mood != "Calm") {
-                                    sendEmpathicMessage("Switching to $mood space.")
-                                }
-                            }
+                            onClick = { chat.mood = mood }
                         )
                     }
                 }
 
-                // Level 2 Floating Input Dock
+                chat.error?.let { error ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = error,
+                            modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        TextButton(onClick = chat::send) { Text("Retry") }
+                    }
+                }
                 InputDock(
-                    value = inputText,
-                    onValueChange = { inputText = it },
-                    onSend = { sendEmpathicMessage(inputText) },
+                    value = chat.draft,
+                    onValueChange = chat::edit,
+                    onSend = chat::send,
+                    isSending = pending != null,
                     isListening = isListening,
                     onToggleListen = { isListening = !isListening },
-                    onAttach = {
-                        sendEmpathicMessage("I am sharing a gentle contemplation photo.")
-                    }
+                    onAttach = null
                 )
             }
         }
