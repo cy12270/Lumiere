@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,11 +32,13 @@ fun LumiereCompanionScreen(
     val pending = chat.pending
     val listState = rememberLazyListState()
     val history = chat.history
-    LaunchedEffect(history.size, pending) {
+    LaunchedEffect(chat.model, history.size, pending) {
         // The first two list items are the orb and the welcome message.
         val lastMessage = 1 + history.size * 2 + if (pending != null) 1 else 0
-        if (lastMessage > 1) listState.animateScrollToItem(lastMessage)
+        if (lastMessage > 1) listState.animateScrollToItem(lastMessage) else listState.scrollToItem(0)
     }
+
+    if (chat.showModels) ModelPicker(chat)
 
     Scaffold(
         containerColor = BackgroundCanvas,
@@ -43,12 +46,14 @@ fun LumiereCompanionScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Subtle Persona Indicator with Seraphic beacon
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -82,7 +87,18 @@ fun LumiereCompanionScreen(
                     }
                 }
 
-                // Menu Action
+                FilledTonalButton(
+                    onClick = chat::openModels,
+                    enabled = pending == null,
+                    contentPadding = PaddingValues(start = 14.dp, end = 6.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = SoftIrisSurface, contentColor = PrimaryDark
+                    )
+                ) {
+                    Text(chat.model.label)
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = "Switch model")
+                }
+                Spacer(Modifier.width(8.dp))
                 IconButton(
                     onClick = handleOpenMenu,
                     modifier = Modifier
